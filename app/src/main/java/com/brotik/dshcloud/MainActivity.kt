@@ -59,6 +59,19 @@ class MainActivity : AppCompatActivity() {
     /** Запрос WebView на микрофон, ждущий ответа системы. */
     private var pendingAudioRequest: PermissionRequest? = null
 
+    /** Диктовка: запись -> Groq Whisper -> текст в поле ввода DSH. */
+    private lateinit var dictation: Dictation
+    private lateinit var micView: TextView
+
+    private val micPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) {
+                dictation.toggle()
+            } else {
+                Toast.makeText(this, R.string.mic_denied, Toast.LENGTH_LONG).show()
+            }
+        }
+
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (!granted) {
@@ -111,6 +124,18 @@ class MainActivity : AppCompatActivity() {
             prefs.edit().putString(KEY_CACHE_STAMP, stamp).apply()
             android.util.Log.i("DshApp", "cache cleared once for version " + stamp)
         }
+
+        micView = findViewById(R.id.mic)
+        dictation = Dictation(
+            this,
+            web,
+            onState = { recording ->
+                micView.text = if (recording) "\u23F9" else "\uD83C\uDFA4"
+                micView.setTextColor(if (recording) 0xFFF43146.toInt() else 0xFF7FD8CF.toInt())
+            },
+            onMessage = { text -> Toast.makeText(this, text, Toast.LENGTH_SHORT).show() },
+        )
+        micView.setOnClickListener { startDictation() }
 
         findViewById<TextView>(R.id.reload).setOnClickListener { reload() }
         findViewById<TextView>(R.id.reload).setOnLongClickListener {
@@ -755,6 +780,17 @@ class MainActivity : AppCompatActivity() {
      * Р С—РЎС“РЎРѓРЎвЂљРЎвЂ№Р Вµ РІР‚вЂќ Р Р…Р С‘РЎвЂЎР ВµР С–Р С• Р Р…Р Вµ Р С—Р С•Р Т‘РЎРѓРЎвЂљР В°Р Р†Р В»РЎРЏР ВµР С. Р С’Р Т‘РЎР‚Р ВµРЎРѓ РЎРѓР ВµРЎР‚Р Р†Р ВµРЎР‚Р В° Р В¶Р С‘Р Р†РЎвЂРЎвЂљ Р Р† Р Р…Р В°РЎРѓРЎвЂљРЎР‚Р С•Р в„–Р С”Р В°РЎвЂ¦ (Р’В«РІвЂ№Р‡Р’В»),
      * РЎвЂЎРЎвЂљР С•Р В±РЎвЂ№ Р ВµР С–Р С• Р Р…Р ВµР В»РЎРЉР В·РЎРЏ Р В±РЎвЂ№Р В»Р С• РЎРѓР В»РЎС“РЎвЂЎР В°Р в„–Р Р…Р С• Р С‘РЎРѓР С—Р С•РЎР‚РЎвЂљР С‘РЎвЂљРЎРЉ.
      */
+    /** Кнопка 🎤: проверяем разрешение и запускаем запись. */
+    private fun startDictation() {
+        if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO)
+            != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        dictation.toggle()
+    }
+
     private fun showLoginDialog(firstRun: Boolean) {
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -776,9 +812,16 @@ class MainActivity : AppCompatActivity() {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
+        val groqField = EditText(this).apply {
+            hint = getString(R.string.groq_key_hint)
+            setText(prefs.getString(Dictation.KEY_GROQ, "") ?: "")
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
         container.addView(urlField)
         container.addView(userField)
         container.addView(passField)
+        container.addView(groqField)
 
         // Р С™Р С•Р С–Р Т‘Р В° Р Р†РЎвЂ¦Р С•Р Т‘ РЎС“Р В¶Р Вµ РЎРѓР С•РЎвЂ¦РЎР‚Р В°Р Р…РЎвЂР Р… РІР‚вЂќ Р Т‘Р В°РЎвЂР С Р С”Р Р…Р С•Р С—Р С”РЎС“ Р С—РЎР‚Р С•Р Р†Р ВµРЎР‚Р С”Р С‘ РЎС“Р Р†Р ВµР Т‘Р С•Р СР В»Р ВµР Р…Р С‘Р в„–.
         if (!firstRun) {
@@ -837,6 +880,7 @@ class MainActivity : AppCompatActivity() {
                     .putString(KEY_URL, url)
                     .putString(KEY_USER, user)
                     .putString(KEY_PASS, pass)
+                    .putString(Dictation.KEY_GROQ, groqField.text.toString().trim())
                     .apply()
                 dialog.dismiss()
                 val pending = pendingAuth
@@ -931,6 +975,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        if (::dictation.isInitialized) dictation.cancel()
         web.destroy()
         super.onDestroy()
     }

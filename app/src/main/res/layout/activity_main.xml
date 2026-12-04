@@ -31,6 +31,17 @@
                 android:textStyle="bold" />
 
             <TextView
+                android:id="@+id/mic"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/mic_dictation"
+                android:gravity="center"
+                android:text="&#127908;"
+                android:textColor="#7FD8CF"
+                android:textSize="20sp" />
+
+            <TextView
                 android:id="@+id/reload"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
